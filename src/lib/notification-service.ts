@@ -3,7 +3,7 @@ import { rtdb } from "./firebase";
 
 export interface AppNotification {
   id: string;
-  type: "join" | "leave" | "chat" | "update" | "delete" | "removed" | "promoted";
+  type: "join" | "leave" | "chat" | "update" | "delete" | "removed" | "promoted" | "report";
   title: string;
   message: string;
   activityId: string;

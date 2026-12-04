@@ -36,8 +36,11 @@ interface ActivityState {
   userLocation: { lat: number; lng: number } | null;
   radiusKm: number;
   isFirebaseConnected: boolean;
+  /** Organizers the current user blocked — their activities are hidden from lists. */
+  hiddenCreators: string[];
 
   // Actions
+  setHiddenCreators: (ids: string[]) => void;
   setActivities: (activities: Activity[]) => void;
   setUserLocation: (loc: { lat: number; lng: number }) => void;
   setRadiusKm: (km: number) => void;
@@ -68,7 +71,9 @@ export const useActivityStore = create<ActivityState>((set, get) => ({
   userLocation: null,
   radiusKm: 10,
   isFirebaseConnected: false,
+  hiddenCreators: [],
 
+  setHiddenCreators: (hiddenCreators) => set({ hiddenCreators }),
   setActivities: (activities) => set({ activities }),
   setUserLocation: (loc) => set({ userLocation: loc }),
   setRadiusKm: (km) => set({ radiusKm: km }),
@@ -81,7 +86,7 @@ export const useActivityStore = create<ActivityState>((set, get) => ({
       const activityDate = new Date(`${a.date}T${a.time || "23:59"}`);
       return activityDate >= now;
     });
-    result = nextDatePerSeries(result);
+    result = nextDatePerSeries(result).filter((a) => !get().hiddenCreators.includes(a.createdBy));
     if (filter) {
       result = result.filter((a) => a.category === filter);
     }
@@ -95,7 +100,7 @@ export const useActivityStore = create<ActivityState>((set, get) => ({
       const activityDate = new Date(`${a.date}T${a.time || "23:59"}`);
       return activityDate >= now;
     });
-    result = nextDatePerSeries(result);
+    result = nextDatePerSeries(result).filter((a) => !get().hiddenCreators.includes(a.createdBy));
 
     if (userLocation) {
       result = result

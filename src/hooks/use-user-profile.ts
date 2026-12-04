@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useAuthStore } from "@/stores/auth-store";
 import { useUserProfileStore } from "@/stores/user-profile-store";
-import { getOrCreateUserProfile, getUserProfile } from "@/lib/referral-service";
+import { ensureReferralCodeIndexed, getOrCreateUserProfile, getUserProfile } from "@/lib/referral-service";
 
 /**
  * Hook that syncs user profile from Firestore when auth state changes.
@@ -42,6 +42,8 @@ export function useUserProfileSync() {
 
         if (!cancelled) {
           setProfile(profile);
+          // Older profiles: make their referral code findable via referralCodes/{code}
+          if (profile) ensureReferralCodeIndexed(profile);
         }
       } catch (err) {
         console.error("Failed to load user profile:", err);

@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useActivityStore } from "@/stores/activity-store";
 import { getCategoryLabel } from "@/lib/mock-data";
-import { ArrowLeft, MapPin, Clock, Users, Calendar, Info, Navigation, CalendarPlus } from "lucide-react";
+import { ArrowLeft, MapPin, Clock, Users, Calendar, Info, Navigation, CalendarPlus, Flag } from "lucide-react";
 import { ActivityChat } from "@/components/activity-chat";
 import { ActivityLocationMap } from "@/components/activity-location-map";
 import { OwnerControls } from "@/components/owner-controls";
@@ -20,6 +20,8 @@ import { cn } from "@/lib/utils";
 import { loginUrl } from "@/lib/auth-redirect";
 import type { Activity, Player } from "@/types";
 import { directionsUrl, googleCalendarUrl } from "@/lib/activity-links";
+import { MoreMenu, ReportDialog, useBlocking } from "@/components/moderation";
+import type { ReportInput } from "@/lib/moderation-service";
 
 function toastJoinOutcome(outcome: "joined" | "waitlisted" | "noop", name: string) {
   if (outcome === "joined") toast.success("You joined!", { description: name });
@@ -42,6 +44,8 @@ export function ActivityDetail({ id, initialActivity }: { id: string; initialAct
   // Once the live store has loaded, trust it (activity may have been deleted)
   const activity = liveActivity ?? (isFirebaseConnected ? undefined : initialActivity ?? undefined);
   const autoJoinDone = useRef(false);
+  const { isBlocked, block, unblock } = useBlocking();
+  const [reportInput, setReportInput] = useState<ReportInput | null>(null);
 
   // Finish a join that started before login (/activity/:id?join=1)
   useEffect(() => {
@@ -232,11 +236,22 @@ export function ActivityDetail({ id, initialActivity }: { id: string; initialAct
             </div>
             <div className="flex flex-wrap gap-2">
               {activity.players.map((player) => (
-                <div key={player.id} className="flex items-center gap-2 rounded-full bg-[#FFFFFF] dark:bg-[#000000] border border-[#E2E2E2] dark:border-[#333333] px-3 py-1.5">
+                <div key={player.id} className="flex items-center gap-2 rounded-full bg-[#FFFFFF] dark:bg-[#000000] border border-[#E2E2E2] dark:border-[#333333] pl-3 pr-1.5 py-1.5">
                   <div className="h-6 w-6 rounded-full bg-[#F6F6F6] dark:bg-[#1A1A1A] flex items-center justify-center text-xs font-bold text-[#000000] dark:text-[#FFFFFF]">
                     {player.name[0]}
                   </div>
                   <span className="text-sm text-[#000000] dark:text-[#FFFFFF]">{player.name}</span>
+                  {player.id !== currentUser?.id ? (
+                    <MoreMenu
+                      label={`Options for ${player.name}`}
+                      actions={[
+                        { label: `Report ${player.name}`, icon: "report", onSelect: () => setReportInput({ target: "user", reason: "other", reportedUserId: player.id, reportedUserName: player.name, activityId: activity.id, activityName: activity.name }) },
+                        isBlocked(player.id)
+                          ? { label: `Unblock ${player.name}`, icon: "unblock", onSelect: () => unblock(player.id) }
+                          : { label: `Block ${player.name}`, icon: "block", danger: true, onSelect: () => block({ id: player.id, name: player.name }) },
+                      ]}
+                    />
+                  ) : <span className="w-1.5" />}
                 </div>
               ))}
             </div>
@@ -362,6 +377,33 @@ export function ActivityDetail({ id, initialActivity }: { id: string; initialAct
 
           {isOwner && <OwnerControls activity={activity} />}
 
+          {!isOwner && isBlocked(activity.createdBy) && (
+            <div className="p-4 rounded-2xl bg-[#FFF8E1] dark:bg-[#1A1500] text-sm text-[#000000] dark:text-[#FFFFFF]">
+              You blocked the organizer of this activity.{" "}
+              <button onClick={() => unblock(activity.createdBy)} className="font-semibold underline">Unblock</button>
+            </div>
+          )}
+
+          {!isOwner && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!currentUser) { router.push(loginUrl(`/activity/${activity.id}`)); return; }
+                setReportInput({
+                  target: "activity",
+                  reason: "other",
+                  reportedUserId: activity.createdBy,
+                  reportedUserName: activity.players.find((p) => p.id === activity.createdBy)?.name || "the organizer",
+                  activityId: activity.id,
+                  activityName: activity.name,
+                });
+              }}
+              className="flex items-center justify-center gap-1.5 text-xs text-[#6B6B6B] hover:text-[#E11900] py-2"
+            >
+              <Flag className="h-3.5 w-3.5" /> Report this activity
+            </button>
+          )}
+
           {/* Sidebar Ad */}
           <div className="rounded-2xl overflow-hidden">
             <AdBanner slot="5566778899" format="rectangle" className="rounded-2xl" />
@@ -369,6 +411,7 @@ export function ActivityDetail({ id, initialActivity }: { id: string; initialAct
         </div>
       </div>
       <UpgradeModal isOpen={showUpgrade} onClose={closeUpgrade} reason={upgradeReason} />
+      <ReportDialog input={reportInput} onClose={() => setReportInput(null)} />
     </div>
   );
 }

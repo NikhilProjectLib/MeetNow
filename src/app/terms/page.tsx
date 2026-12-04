@@ -97,6 +97,27 @@ export default function TermsPage() {
         </Section>
 
         <Section
+          icon={<ShieldAlert className="h-[18px] w-[18px] text-[#000000] dark:text-[#FFFFFF]" />}
+          title="Community Guidelines"
+          defaultOpen={true}
+        >
+          <p>Meelo is for meeting people and having fun safely. When you create activities, chat or meet up, you must not:</p>
+          <ul className="list-disc pl-5 space-y-1 mt-2">
+            <li>Harass, threaten, bully or intimidate anyone</li>
+            <li>Post hateful, violent, sexual or otherwise inappropriate content</li>
+            <li>Create fake, misleading or dangerous activities</li>
+            <li>Spam, advertise, scam or ask for money or personal information</li>
+            <li>Impersonate other people, or use Meelo if you are under 18</li>
+          </ul>
+          <p className="mt-2">
+            <strong>Report &amp; block:</strong> use the ⋯ menu on any chat message or player, or &ldquo;Report this
+            activity&rdquo;, to report content or people; you can block anyone so you no longer see their messages or
+            activities. We review reports within 24 hours and may remove content and suspend or delete accounts that
+            break these rules. Always meet in public places. If someone is in immediate danger, call 112.
+          </p>
+        </Section>
+
+        <Section
           icon={<UserCheck className="h-[18px] w-[18px] text-[#000000] dark:text-[#FFFFFF]" />}
           title="User Accounts"
         >

@@ -9,8 +9,10 @@ import { signOut } from "@/lib/auth-service";
 import { getCurrentPosition } from "@/lib/geo-utils";
 import {
   Calendar, Trophy, LogOut, ChevronRight, MapPin, Moon, Sun,
-  Shield, Bell, HelpCircle, MessageSquare, Navigation, Crown, Gift, Trash2
+  Shield, Bell, HelpCircle, MessageSquare, Navigation, Crown, Gift, Trash2, Ban, Flag
 } from "lucide-react";
+import { useBlocking } from "@/components/moderation";
+import { isAdminUid } from "@/lib/admin";
 import Link from "next/link";
 import { toast } from "sonner";
 import { LanguageSelector } from "@/components/language-selector";
@@ -27,6 +29,7 @@ export default function ProfilePage() {
   const userIsPremium = isPremium(profile);
   const [darkMode, setDarkMode] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
+  const { blocked, unblock } = useBlocking();
 
   const joinedActivities = activities.filter((a) =>
     a.players.some((p) => p.id === currentUser?.id)
@@ -293,6 +296,33 @@ export default function ProfilePage() {
         <LogOut className="h-5 w-5 text-[#E11900]" />
         <span className="text-[0.9375rem] font-medium text-[#E11900]">{t.sign_out}</span>
       </button>
+
+      {/* Blocked users */}
+      {blocked.length > 0 && (
+        <div>
+          <h2 className="text-xs font-semibold text-[#6B6B6B] uppercase tracking-wider mb-3 flex items-center gap-1.5">
+            <Ban className="h-3.5 w-3.5" /> Blocked users
+          </h2>
+          <div className="flex flex-col">
+            {blocked.map((b) => (
+              <div key={b.id} className="flex items-center justify-between py-3 border-b border-[#E2E2E2] dark:border-[#333333]">
+                <span className="text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF]">{b.name}</span>
+                <button onClick={() => unblock(b.id)} className="text-sm font-medium text-[#000000] dark:text-[#FFFFFF] hover:underline">
+                  Unblock
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Moderation (admins only) */}
+      {isAdminUid(currentUser?.id) && (
+        <Link href="/admin/reports" className="flex items-center gap-3 py-3 -mx-4 px-4 rounded-lg hover:bg-[#F6F6F6] dark:hover:bg-[#1A1A1A] transition-colors">
+          <Flag className="h-4 w-4 text-[#E11900]" />
+          <span className="text-sm font-medium text-[#000000] dark:text-[#FFFFFF]">Reports (moderation)</span>
+        </Link>
+      )}
 
       {/* Delete account (required by Google Play) */}
       <Link

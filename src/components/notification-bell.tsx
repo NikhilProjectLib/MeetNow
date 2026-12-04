@@ -61,6 +61,7 @@ export function NotificationBell() {
       case "delete": return "🗑️";
       case "removed": return "⚠️";
       case "promoted": return "🎉";
+      case "report": return "🚩";
       default: return "🔔";
     }
   };
@@ -124,7 +125,7 @@ export function NotificationBell() {
               notifications.map((notif) => (
                 <Link
                   key={notif.id}
-                  href={`/activity/${notif.activityId}`}
+                  href={notif.type === "report" ? "/admin/reports" : `/activity/${notif.activityId}`}
                   onClick={() => handleClickNotification(notif)}
                   className={cn(
                     "flex items-start gap-3 px-4 py-3 hover:bg-[#F6F6F6] dark:hover:bg-[#262626] transition-colors border-b border-[#F6F6F6] dark:border-[#262626] last:border-0",

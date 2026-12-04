@@ -6,6 +6,8 @@ import { updateLastSeen } from "@/lib/chat-unread-service";
 import { Send, MessageCircle, ChevronDown, ChevronUp, Crown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { MoreMenu, ReportDialog, useBlocking } from "@/components/moderation";
+import type { ReportInput } from "@/lib/moderation-service";
 import { useTranslation } from "@/hooks/use-translation";
 import { useUserProfileStore } from "@/stores/user-profile-store";
 import { isPremium } from "@/lib/referral-service";
@@ -27,6 +29,8 @@ export function ActivityChat({ activityId, activityName, participantIds, isJoine
   const [newMessage, setNewMessage] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
+  const { isBlocked, block } = useBlocking();
+  const [reportInput, setReportInput] = useState<ReportInput | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -146,7 +150,7 @@ export function ActivityChat({ activityId, activityName, participantIds, isJoine
           </div>
         )}
 
-        {messages.map((msg) => {
+        {messages.filter((msg) => msg.type === "system" || !isBlocked(msg.senderId)).map((msg) => {
           const isOwn = msg.senderId === currentUser?.id;
           const isSystem = msg.type === "system";
 
@@ -182,9 +186,38 @@ export function ActivityChat({ activityId, activityName, participantIds, isJoine
                 )}
               >
                 {!isOwn && (
-                  <p className="text-[10px] font-semibold text-[#6B6B6B] mb-0.5">
-                    {msg.senderName}
-                  </p>
+                  <div className="flex items-center justify-between gap-2 mb-0.5">
+                    <p className="text-[10px] font-semibold text-[#6B6B6B]">
+                      {msg.senderName}
+                    </p>
+                    <MoreMenu
+                      label={`Options for message from ${msg.senderName}`}
+                      className="-mr-1.5 -my-1"
+                      actions={[
+                        {
+                          label: "Report message",
+                          icon: "report",
+                          onSelect: () =>
+                            setReportInput({
+                              target: "message",
+                              reason: "other",
+                              reportedUserId: msg.senderId,
+                              reportedUserName: msg.senderName,
+                              activityId,
+                              activityName,
+                              messageId: msg.id,
+                              messageText: msg.text,
+                            }),
+                        },
+                        {
+                          label: `Block ${msg.senderName}`,
+                          icon: "block",
+                          danger: true,
+                          onSelect: () => block({ id: msg.senderId, name: msg.senderName }),
+                        },
+                      ]}
+                    />
+                  </div>
                 )}
                 <p className="text-[0.8125rem] break-words leading-relaxed">{msg.text}</p>
                 <p
@@ -237,6 +270,7 @@ export function ActivityChat({ activityId, activityName, participantIds, isJoine
           <p className="text-xs text-[#6B6B6B]">{t.chat_join_to_send}</p>
         </div>
       )}
+      <ReportDialog input={reportInput} onClose={() => setReportInput(null)} />
     </div>
   );
 }

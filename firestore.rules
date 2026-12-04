@@ -1,0 +1,65 @@
+rules_version = '2';
+
+// Meelo — Cloud Firestore security rules.
+// Publish: Firebase Console → Firestore Database → Rules → paste this file → Publish.
+// Keep the admin list in sync with src/lib/admin.ts.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && request.auth.uid in ['R3NVeu85UrXfYEuWmxN1px0FHp93']; }
+    function changedKeys() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // Activities are public to read (browsing without login, link previews, sitemap).
+    match /activities/{activityId} {
+      allow read: if true;
+      allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid;
+      allow update: if signedIn() && (
+        resource.data.createdBy == request.auth.uid
+        || isAdmin()
+        // Everyone else may only join / leave / waitlist
+        || changedKeys().hasOnly(['players', 'playersJoined', 'waitlist'])
+      );
+      allow delete: if signedIn() && (resource.data.createdBy == request.auth.uid || isAdmin());
+    }
+
+    // Profiles are private to their owner (emails are never public).
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.tier == 'basic'
+        && request.resource.data.referralCount == 0;
+      allow update: if signedIn() && (
+        isAdmin()
+        // Owner: anything except plan and referral fields
+        || (request.auth.uid == uid
+            && !changedKeys().hasAny(['uid', 'tier', 'referralCount', 'premiumUnlockedAt', 'referralCode', 'referredBy']))
+        // A newly referred user credits their referrer: exactly +1
+        || (request.auth.uid != uid
+            && changedKeys().hasOnly(['referralCount'])
+            && request.resource.data.referralCount == resource.data.referralCount + 1)
+        // Premium unlocks once the profile has 3+ referrals
+        || (changedKeys().hasOnly(['tier', 'premiumUnlockedAt'])
+            && request.resource.data.tier == 'premium'
+            && resource.data.referralCount >= 3)
+      );
+      allow delete: if signedIn() && (request.auth.uid == uid || isAdmin());
+    }
+
+    // Referral code → owner uid (lookup by exact code only; no listing).
+    match /referralCodes/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+
+    // Reports: anyone signed in can file one; only moderators can see or act on them.
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.status == 'open';
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "rules": {
+    "chats": {
+      "$activityId": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === 'R3NVeu85UrXfYEuWmxN1px0FHp93' && !newData.exists()",
+        "messages": {
+          ".indexOn": ["timestamp"],
+          "$messageId": {
+            ".write": "auth != null && ((!data.exists() && newData.exists() && (newData.child('senderId').val() === auth.uid || (newData.child('type').val() === 'system' && newData.child('senderId').val() === 'system'))) || (data.exists() && !newData.exists() && (data.child('senderId').val() === auth.uid || auth.uid === 'R3NVeu85UrXfYEuWmxN1px0FHp93')))",
+            ".validate": "!newData.exists() || (newData.hasChildren(['senderId', 'text', 'timestamp']) && newData.child('text').isString() && newData.child('text').val().length <= 2000)"
+          }
+        }
+      }
+    },
+    "notifications": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".indexOn": ["timestamp"],
+        "$notificationId": {
+          ".write": "auth != null && !data.exists() && newData.exists()"
+        }
+      }
+    },
+    "chatLastSeen": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    }
+  }
+}

@@ -1,15 +1,4 @@
-import {
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-  collection,
-  query,
-  where,
-  getDocs,
-  serverTimestamp,
-  increment,
-} from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, increment } from "firebase/firestore";
 import { db } from "./firebase";
 
 export type UserTier = "basic" | "premium";
@@ -25,6 +14,8 @@ export interface UserProfile {
   referralCount: number;
   premiumUnlockedAt: string | null;
   createdAt: string;
+  /** Users this person blocked (their messages and activities are hidden). */
+  blockedUsers?: { id: string; name: string }[];
 }
 
 /**
@@ -62,8 +53,8 @@ export async function getOrCreateUserProfile(
   // Ensure unique code
   let attempts = 0;
   while (attempts < 5) {
-    const existing = await findUserByReferralCode(referralCode);
-    if (!existing) break;
+    const taken = (await getDoc(doc(db, "referralCodes", referralCode))).exists();
+    if (!taken) break;
     referralCode = generateReferralCode();
     attempts++;
   }
@@ -74,8 +65,8 @@ export async function getOrCreateUserProfile(
     const referrer = await findUserByReferralCode(referredByCode.trim().toUpperCase());
     if (referrer && referrer.uid !== uid) {
       validReferredBy = referredByCode.trim().toUpperCase();
-      // Increment referrer's count
-      await incrementReferralCount(referrer.uid);
+      // Credit the referrer (best effort — never block signup on it)
+      await incrementReferralCount(referrer.uid).catch(() => {});
     }
   }
 
@@ -93,17 +84,33 @@ export async function getOrCreateUserProfile(
   };
 
   await setDoc(userRef, profile);
+  await setDoc(doc(db, "referralCodes", referralCode), { uid }).catch(() => {});
   return profile;
 }
 
 /**
- * Find a user by their referral code
+ * Referral codes live in their own collection (referralCodes/{code} → {uid}) so
+ * nobody needs to list or read other users' profiles. Profiles created before
+ * this change are indexed the next time their owner opens the app.
  */
-export async function findUserByReferralCode(code: string): Promise<UserProfile | null> {
-  const q = query(collection(db, "users"), where("referralCode", "==", code));
-  const snap = await getDocs(q);
-  if (snap.empty) return null;
-  return snap.docs[0].data() as UserProfile;
+export async function ensureReferralCodeIndexed(profile: UserProfile): Promise<void> {
+  if (!profile.referralCode) return;
+  const ref = doc(db, "referralCodes", profile.referralCode);
+  try {
+    if (!(await getDoc(ref)).exists()) await setDoc(ref, { uid: profile.uid });
+  } catch {
+    /* offline or not permitted — try again next time */
+  }
+}
+
+/**
+ * Find who owns a referral code (only their user id is revealed).
+ */
+export async function findUserByReferralCode(code: string): Promise<{ uid: string } | null> {
+  const snap = await getDoc(doc(db, "referralCodes", code));
+  if (!snap.exists()) return null;
+  const uid = snap.data().uid;
+  return typeof uid === "string" ? { uid } : null;
 }
 
 /**
@@ -115,17 +122,20 @@ async function incrementReferralCount(uid: string): Promise<void> {
     referralCount: increment(1),
   });
 
-  // Check if user now qualifies for premium
-  const userSnap = await getDoc(userRef);
-  if (userSnap.exists()) {
-    const data = userSnap.data() as UserProfile;
-    if (data.referralCount >= 3 && data.tier === "basic") {
-      await updateDoc(userRef, {
-        tier: "premium",
-        premiumUnlockedAt: new Date().toISOString(),
-      });
-    }
+  // Unlock premium at 3 referrals. The security rules only allow this upgrade
+  // once the referrer really has 3+ referrals (and don't let us read their
+  // profile), so just attempt it and ignore a refusal.
+  try {
+    const userSnap = await getDoc(userRef);
+    const data = userSnap.data() as UserProfile | undefined;
+    if (!data || data.referralCount < 3 || data.tier !== "basic") return;
+  } catch {
+    /* can't read another user's profile under the rules — let the rules decide */
   }
+  await updateDoc(userRef, {
+    tier: "premium",
+    premiumUnlockedAt: new Date().toISOString(),
+  }).catch(() => {});
 }
 
 /**

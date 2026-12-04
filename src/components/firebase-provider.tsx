@@ -6,6 +6,7 @@ import { subscribeToActivities } from "@/lib/activity-service";
 import { getCurrentPosition } from "@/lib/geo-utils";
 import { deleteActivityInFirestore, extendWeeklySeries } from "@/lib/activity-service";
 import { useAuthStore } from "@/stores/auth-store";
+import { useUserProfileStore } from "@/stores/user-profile-store";
 
 /**
  * Connects to Firestore for real-time activity sync.
@@ -14,6 +15,13 @@ import { useAuthStore } from "@/stores/auth-store";
 export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const { setActivities, setUserLocation, setFirebaseConnected, activities, isFirebaseConnected } = useActivityStore();
   const signedIn = !!useAuthStore((s) => s.user);
+  const blockedUsers = useUserProfileStore((s) => s.profile?.blockedUsers);
+  const setHiddenCreators = useActivityStore((s) => s.setHiddenCreators);
+
+  // Hide activities organized by people you blocked
+  useEffect(() => {
+    setHiddenCreators((blockedUsers || []).map((b) => b.id));
+  }, [blockedUsers, setHiddenCreators]);
 
   // Keep weekly activities scheduled a few weeks ahead (signed-in clients only;
   // idempotent, so it's fine if several clients do it).

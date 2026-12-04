@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, getDocs, runTransaction } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, getDocs, runTransaction } from "firebase/firestore";
 import { ref, get, remove } from "firebase/database";
 import { deleteUser, signOut as firebaseSignOut } from "firebase/auth";
 import { db, rtdb, auth } from "./firebase";
@@ -49,7 +49,9 @@ export async function deleteMyAccount(onProgress?: (step: string) => void): Prom
     const waitlist: Player[] = data.waitlist || [];
     if (data.createdBy === uid) {
       await deleteDoc(d.ref);
+      // Only moderators may delete a whole chat; at least remove this user's own messages
       await remove(ref(rtdb, `chats/${d.id}`)).catch(() => {});
+      joinedIds.push(d.id);
       continue;
     }
     const inPlayers = players.some((p) => p.id === uid);
@@ -91,8 +93,15 @@ export async function deleteMyAccount(onProgress?: (step: string) => void): Prom
   await remove(ref(rtdb, `notifications/${uid}`)).catch(() => {});
   await remove(ref(rtdb, `chatLastSeen/${uid}`)).catch(() => {});
 
-  // 4. Profile
+  // 4. Profile (+ its referral-code index entry)
   step("Deleting your profile…");
+  try {
+    const profile = await getDoc(doc(db, "users", uid));
+    const code = profile.data()?.referralCode;
+    if (typeof code === "string" && code) await deleteDoc(doc(db, "referralCodes", code)).catch(() => {});
+  } catch {
+    /* no profile */
+  }
   await deleteDoc(doc(db, "users", uid));
 
   // 5. Login
